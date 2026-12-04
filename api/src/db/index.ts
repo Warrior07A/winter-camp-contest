@@ -37,6 +37,11 @@ const initialized = new WeakSet<object>();
 async function acquire(): Promise<DbClient> {
   const client = await pool.connect();
   if (!initialized.has(client)) {
+    // A pooled connection can be closed by the provider mid-flight (Neon
+    // recycles connections aggressively). Without a listener, that emits an
+    // unhandled 'error' event and takes the whole process down. The query
+    // promise still rejects with the same error, so log and let it propagate.
+    client.on("error", (error) => log.warn(`connection error: ${error.message}`));
     await client.query("set search_path to provenance, public");
     initialized.add(client);
   }
