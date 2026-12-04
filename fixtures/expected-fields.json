@@ -1,0 +1,182 @@
+{
+  "invoice": {
+    "label": "Invoice",
+    "fields": [
+      {
+        "key": "invoice_number",
+        "label": "Invoice number",
+        "description": "The unique invoice identifier printed on the document, including any prefix, e.g. INV-2041."
+      },
+      {
+        "key": "invoice_date",
+        "label": "Invoice date",
+        "description": "The date the invoice was issued, exactly as printed."
+      },
+      {
+        "key": "due_date",
+        "label": "Due date",
+        "description": "The date payment is due, exactly as printed."
+      },
+      {
+        "key": "vendor_name",
+        "label": "Vendor",
+        "description": "The legal name of the company issuing the invoice."
+      },
+      {
+        "key": "customer_name",
+        "label": "Customer",
+        "description": "The legal name of the company being billed."
+      },
+      {
+        "key": "po_number",
+        "label": "Purchase order",
+        "description": "The customer purchase order reference quoted on the invoice."
+      },
+      {
+        "key": "payment_terms",
+        "label": "Payment terms",
+        "description": "The payment terms, e.g. Net 30."
+      },
+      {
+        "key": "currency",
+        "label": "Currency",
+        "description": "The three-letter currency code the invoice is denominated in."
+      },
+      {
+        "key": "total_amount",
+        "label": "Total amount",
+        "description": "The final total due on the invoice, including the currency symbol and thousands separators exactly as printed."
+      }
+    ]
+  },
+  "lease": {
+    "label": "Lease",
+    "fields": [
+      {
+        "key": "landlord_name",
+        "label": "Landlord",
+        "description": "The legal name of the landlord entity."
+      },
+      {
+        "key": "tenant_name",
+        "label": "Tenant",
+        "description": "The legal name of the tenant entity."
+      },
+      {
+        "key": "premises_address",
+        "label": "Premises address",
+        "description": "The full street address of the leased premises, including city and state."
+      },
+      {
+        "key": "rentable_square_feet",
+        "label": "Rentable square feet",
+        "description": "The rentable area of the premises, including the unit if stated."
+      },
+      {
+        "key": "commencement_date",
+        "label": "Commencement date",
+        "description": "The date the lease term begins."
+      },
+      {
+        "key": "expiration_date",
+        "label": "Expiration date",
+        "description": "The date the initial lease term ends."
+      },
+      {
+        "key": "lease_term_months",
+        "label": "Initial term (months)",
+        "description": "The length of the initial lease term in months."
+      },
+      {
+        "key": "base_rent_monthly",
+        "label": "Base rent (monthly)",
+        "description": "The monthly base rent at the start of the term, with currency."
+      },
+      {
+        "key": "security_deposit",
+        "label": "Security deposit",
+        "description": "The security deposit amount, with currency."
+      },
+      {
+        "key": "escalation_percent",
+        "label": "Annual escalation",
+        "description": "The annual base rent escalation, expressed as a percentage."
+      },
+      {
+        "key": "renewal_option",
+        "label": "Renewal option",
+        "description": "A concise summary of the renewal option: number of options, length, and notice period."
+      },
+      {
+        "key": "governing_law",
+        "label": "Governing law",
+        "description": "The state or jurisdiction whose law governs the lease."
+      },
+      {
+        "key": "parking_spaces",
+        "label": "Parking spaces",
+        "description": "The number of parking spaces granted to the tenant, if any."
+      }
+    ]
+  },
+  "market_report": {
+    "label": "Market report",
+    "fields": [
+      {
+        "key": "report_title",
+        "label": "Report title",
+        "description": "The title of the report as printed."
+      },
+      {
+        "key": "publisher",
+        "label": "Publisher",
+        "description": "The organisation that published the report."
+      },
+      {
+        "key": "publication_date",
+        "label": "Publication date",
+        "description": "The date the report was published."
+      },
+      {
+        "key": "reporting_period",
+        "label": "Reporting period",
+        "description": "The period covered by the report, e.g. Q1 2026."
+      },
+      {
+        "key": "market_size_usd_billion",
+        "label": "Market size (USD bn)",
+        "description": "Quarterly market size in billions of US dollars, as a number."
+      },
+      {
+        "key": "yoy_growth_percent",
+        "label": "YoY growth (%)",
+        "description": "Year-over-year market growth as a percentage, as a number."
+      },
+      {
+        "key": "fastest_growing_segment",
+        "label": "Fastest-growing segment",
+        "description": "The segment the report identifies as fastest growing."
+      },
+      {
+        "key": "largest_vendor",
+        "label": "Largest vendor",
+        "description": "The vendor with the largest market share."
+      },
+      {
+        "key": "largest_vendor_share_percent",
+        "label": "Largest vendor share (%)",
+        "description": "The largest vendor's market share as a percentage, as a number."
+      },
+      {
+        "key": "forecast_cagr_percent",
+        "label": "Forecast CAGR (%)",
+        "description": "The forecast compound annual growth rate, as a percentage, as a number."
+      },
+      {
+        "key": "methodology",
+        "label": "Methodology",
+        "description": "A one or two sentence summary of how the estimates were produced."
+      }
+    ]
+  }
+}

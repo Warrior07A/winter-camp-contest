@@ -1,0 +1,25 @@
+{
+  "documents": [
+    {
+      "id": "invoice-001",
+      "type": "invoice",
+      "title": "Invoice INV-2041 — Northwind Cloud Solutions",
+      "versions": [
+        { "version": 1, "file": "invoice-001.pdf" },
+        { "version": 2, "file": "invoice-001.v2.pdf" }
+      ]
+    },
+    {
+      "id": "lease-excerpt-001",
+      "type": "lease",
+      "title": "Commercial Lease — 401 N Wabash Ave",
+      "versions": [{ "version": 1, "file": "lease-excerpt-001.pdf" }]
+    },
+    {
+      "id": "market-report-excerpt-001",
+      "type": "market_report",
+      "title": "Cloud Infrastructure Market Report — Q1 2026",
+      "versions": [{ "version": 1, "file": "market-report-excerpt-001.pdf" }]
+    }
+  ]
+}
