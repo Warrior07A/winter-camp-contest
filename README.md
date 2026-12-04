@@ -336,7 +336,7 @@ Notes:
 
 Why not reject? An upload is user work; rejecting loses it. Why not supersede? Superseding would throw away the earlier version's extraction — exactly the text carry-over needs.
 
-Implementation: `addVersion` commits the version and its run, then enqueues. The worker's `waitForEarlierVersions()` polls Postgres (heartbeat-backed, up to 15 minutes) until earlier versions are terminal. Worker concurrency defaults to **3**, so waiting on one document never blocks other documents.
+Implementation: `addVersion` commits the version and its run, then enqueues. The worker's `waitForEarlierVersions()` polls Postgres (heartbeat-backed, up to 15 minutes) until earlier versions are terminal. Worker concurrency defaults to **2**, so waiting on one document never blocks other documents.
 
 Trade-off: v2 waits for v1's LLM call (seconds, not minutes). If v1 is stuck, the heartbeat/timeout path bounds the wait and the run fails visibly.
 
@@ -444,7 +444,7 @@ Verified behaviors (see the scripts for exact assertions):
 | `PORT` | `4000` | API port. |
 | `WEB_ORIGIN` | `http://localhost:5173` | CORS allow-list entry. |
 | `AUTO_SEED` | `true` | Seed fixtures on boot when empty. |
-| `WORKER_CONCURRENCY` | `3` | Keep ≥2 so a queued-behind document never blocks the queue. |
+| `WORKER_CONCURRENCY` | `2` | Keep ≥2 so a queued-behind document never blocks the queue. |
 | `STALE_EXTRACTION_MS` | `90000` | Heartbeat staleness before recovery. |
 | `LLM_TIMEOUT_MS` | `90000` | Per-request timeout. |
 | `LLM_MAX_ATTEMPTS` | `3` | Provider retry budget. |
