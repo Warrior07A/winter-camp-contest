@@ -53,7 +53,7 @@ function sleep(ms: number): Promise<void> {
 
 async function claimRun(runId: string): Promise<boolean> {
   const result = await query(
-    `update extraction_runs
+    `update provenance.extraction_runs
         set status = 'running', started_at = now(), updated_at = now()
       where id = $1 and status = 'queued'
       returning id`,
@@ -64,9 +64,9 @@ async function claimRun(runId: string): Promise<boolean> {
 
 async function syncDocumentStatus(clientId: string): Promise<void> {
   await query(
-    `update documents d
+    `update provenance.documents d
         set status = v.status, last_error = v.error, updated_at = now()
-       from document_versions v
+       from provenance.document_versions v
       where d.id = $1 and d.current_version_id = v.id`,
     [clientId]
   );
@@ -84,7 +84,7 @@ async function waitForEarlierVersions(documentId: string, versionNumber: number)
   for (;;) {
     const row = await one<{ count: string }>(
       `select count(*)::text as count
-         from document_versions
+         from provenance.document_versions
         where document_id = $1
           and version_number < $2
           and status in ('queued', 'extracting')`,
@@ -111,25 +111,25 @@ export async function processExtraction(runId: string): Promise<void> {
     return;
   }
 
-  const run = await one<RunRow>(`select * from extraction_runs where id = $1`, [runId]);
+  const run = await one<RunRow>(`select * from provenance.extraction_runs where id = $1`, [runId]);
   if (!run) {
     log.warn(`run ${runId} disappeared`);
     return;
   }
 
-  const version = await one<VersionRow>(`select * from document_versions where id = $1`, [run.version_id]);
+  const version = await one<VersionRow>(`select * from provenance.document_versions where id = $1`, [run.version_id]);
   if (!version) {
     await query(
-      `update extraction_runs set status = 'failed', error = 'Version no longer exists', finished_at = now() where id = $1`,
+      `update provenance.extraction_runs set status = 'failed', error = 'Version no longer exists', finished_at = now() where id = $1`,
       [runId]
     );
     return;
   }
 
-  const document = await one<DocumentRow>(`select * from documents where id = $1`, [version.document_id]);
+  const document = await one<DocumentRow>(`select * from provenance.documents where id = $1`, [version.document_id]);
   if (!document) {
     await query(
-      `update extraction_runs set status = 'failed', error = 'Document no longer exists', finished_at = now() where id = $1`,
+      `update provenance.extraction_runs set status = 'failed', error = 'Document no longer exists', finished_at = now() where id = $1`,
       [runId]
     );
     return;
@@ -137,7 +137,7 @@ export async function processExtraction(runId: string): Promise<void> {
 
   if (version.status === "extracted") {
     await query(
-      `update extraction_runs
+      `update provenance.extraction_runs
           set status = 'skipped', error = 'This version is already extracted.', finished_at = now(), updated_at = now()
         where id = $1`,
       [runId]
@@ -148,7 +148,7 @@ export async function processExtraction(runId: string): Promise<void> {
   // Heartbeat covers the wait phase too, so a queued-behind job is not mistaken
   // for a dead one.
   const heartbeat = setInterval(() => {
-    void query(`update document_versions set heartbeat_at = now() where id = $1`, [version.id]).catch(() => undefined);
+    void query(`update provenance.document_versions set heartbeat_at = now() where id = $1`, [version.id]).catch(() => undefined);
   }, 7000);
   heartbeat.unref();
 
@@ -160,7 +160,7 @@ export async function processExtraction(runId: string): Promise<void> {
     await waitForEarlierVersions(version.document_id, version.version_number);
 
     const claimed = await query(
-      `update document_versions
+      `update provenance.document_versions
           set status = 'extracting', error = null, heartbeat_at = now(),
               extraction_started_at = coalesce(extraction_started_at, now()), updated_at = now()
         where id = $1 and status in ('queued', 'extracting')
@@ -176,7 +176,7 @@ export async function processExtraction(runId: string): Promise<void> {
     if (!text) {
       log.info(`parsing PDF for v${version.version_number} of ${document.title}`);
       text = await parsePdfText(version.storage_path);
-      await query(`update document_versions set parsed_text = $2, updated_at = now() where id = $1`, [
+      await query(`update provenance.document_versions set parsed_text = $2, updated_at = now() where id = $1`, [
         version.id,
         text,
       ]);
@@ -194,7 +194,7 @@ export async function processExtraction(runId: string): Promise<void> {
 
     const previousVersion = await one<{ id: string }>(
       `select id
-         from document_versions
+         from provenance.document_versions
         where document_id = $1
           and version_number < $2
           and status = 'extracted'
@@ -209,7 +209,7 @@ export async function processExtraction(runId: string): Promise<void> {
       // instead of double-writing values. SELECT ... FOR UPDATE serialises with
       // the reconciler's status update on the same row.
       const owned = await client.query<{ id: string }>(
-        `select id from extraction_runs where id = $1 and status = 'running' for update`,
+        `select id from provenance.extraction_runs where id = $1 and status = 'running' for update`,
         [runId]
       );
       if (owned.rowCount !== 1) throw new RunSupersededError(runId);
@@ -223,7 +223,7 @@ export async function processExtraction(runId: string): Promise<void> {
       });
 
       await client.query(
-        `update document_versions
+        `update provenance.document_versions
             set status = 'extracted', error = null, parsed_text = $2,
                 llm_model = $3, llm_prompt = $4, llm_response = $5::jsonb,
                 extraction_finished_at = now(), heartbeat_at = null, updated_at = now()
@@ -232,15 +232,15 @@ export async function processExtraction(runId: string): Promise<void> {
       );
 
       await client.query(
-        `update documents d
+        `update provenance.documents d
             set status = 'extracted', last_error = null, updated_at = now()
-           from document_versions v
+           from provenance.document_versions v
           where d.id = $1 and d.current_version_id = $2 and v.id = $2`,
         [version.document_id, version.id]
       );
 
       await client.query(
-        `update extraction_runs
+        `update provenance.extraction_runs
             set status = 'succeeded', error = null, llm_model = $2, prompt = $3,
                 raw_response = $4::jsonb, finished_at = now(), updated_at = now()
           where id = $1 and status = 'running'`,
@@ -268,7 +268,7 @@ export async function processExtraction(runId: string): Promise<void> {
       // the version failed. Otherwise a recovered, superseded attempt would stomp
       // the newer attempt's in-flight state.
       const claimed = await client.query<{ id: string }>(
-        `update extraction_runs
+        `update provenance.extraction_runs
             set status = 'failed', error = $2, llm_model = coalesce($3, llm_model),
                 prompt = coalesce($4, prompt),
                 raw_response = coalesce($5::jsonb, raw_response),
@@ -283,7 +283,7 @@ export async function processExtraction(runId: string): Promise<void> {
       }
 
       await client.query(
-        `update document_versions
+        `update provenance.document_versions
             set status = 'failed', error = $2, heartbeat_at = null,
                 extraction_finished_at = now(), updated_at = now(),
                 llm_prompt = coalesce($3, llm_prompt),
@@ -294,14 +294,14 @@ export async function processExtraction(runId: string): Promise<void> {
 
       const current = await client.query<{ status: string; error: string | null }>(
         `select v.status, v.error
-           from document_versions v
-           join documents d on d.current_version_id = v.id
+           from provenance.document_versions v
+           join provenance.documents d on d.current_version_id = v.id
           where d.id = $1`,
         [version.document_id]
       );
       const statusRow = current.rows[0];
       if (statusRow) {
-        await client.query(`update documents set status = $2, last_error = $3, updated_at = now() where id = $1`, [
+        await client.query(`update provenance.documents set status = $2, last_error = $3, updated_at = now() where id = $1`, [
           version.document_id,
           statusRow.status,
           statusRow.error,

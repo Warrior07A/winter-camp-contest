@@ -37,8 +37,8 @@ async function loadValues(client: DbClient, versionId: string): Promise<ValueWit
             r.corrected_value as review_corrected_value,
             r.note as review_note,
             r.reviewer as review_reviewer
-       from values v
-       left join reviews r on r.value_id = v.id
+       from provenance.values v
+       left join provenance.reviews r on r.value_id = v.id
       where v.version_id = $1`,
     [versionId]
   );
@@ -149,7 +149,7 @@ export async function persistVersionValues(
     if (prepared.isGap) gaps += 1;
 
     const upsert = await client.query<{ id: string }>(
-      `insert into values (
+      `insert into provenance.values (
          document_id, version_id, field_key, field_label, display_order,
          extracted_value, is_gap, gap_code, gap_reason,
          evidence_quote, evidence_start, evidence_end, evidence_hash,
@@ -204,7 +204,7 @@ export async function persistVersionValues(
 
     if (mode === "copy" && reviewToCopy) {
       await client.query(
-        `insert into reviews (
+        `insert into provenance.reviews (
            value_id, action, original_value, corrected_value, note, reviewer,
            carried_over, carried_from_review_id
          ) values ($1, $2, $3, $4, $5, $6, true, $7)
@@ -228,12 +228,12 @@ export async function persistVersionValues(
         ]
       );
     } else if (mode === "reset") {
-      await client.query("delete from reviews where value_id = $1", [valueId]);
+      await client.query("delete from provenance.reviews where value_id = $1", [valueId]);
     }
   }
 
   const keys = values.map((value) => value.fieldKey);
-  await client.query(`delete from values where version_id = $1 and not (field_key = any($2::text[]))`, [
+  await client.query(`delete from provenance.values where version_id = $1 and not (field_key = any($2::text[]))`, [
     versionId,
     keys,
   ]);

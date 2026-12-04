@@ -67,7 +67,7 @@ export async function enqueueRun(runId: string): Promise<boolean> {
         timer.unref();
       }),
     ]);
-    await query(`update extraction_runs set job_id = $2, updated_at = now() where id = $1`, [runId, job.id ?? null]);
+    await query(`update provenance.extraction_runs set job_id = $2, updated_at = now() where id = $1`, [runId, job.id ?? null]);
     return true;
   } catch (error) {
     log.warn(`could not enqueue run ${runId} (will be retried by the reconciler): ${(error as Error).message}`);

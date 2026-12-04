@@ -21,7 +21,7 @@ export async function ensureActiveRun(versionId: string): Promise<ActiveRun | nu
 
     const active = await client.query<ActiveRun>(
       `select id, version_id, attempt, status
-         from extraction_runs
+         from provenance.extraction_runs
         where version_id = $1 and status in ('queued', 'running')
         order by attempt desc
         limit 1`,
@@ -30,12 +30,12 @@ export async function ensureActiveRun(versionId: string): Promise<ActiveRun | nu
     if (active.rows[0]) return active.rows[0];
 
     const next = await client.query<{ attempt: number }>(
-      `select coalesce(max(attempt), 0) + 1 as attempt from extraction_runs where version_id = $1`,
+      `select coalesce(max(attempt), 0) + 1 as attempt from provenance.extraction_runs where version_id = $1`,
       [versionId]
     );
     const attempt = next.rows[0]?.attempt ?? 1;
     const inserted = await client.query<ActiveRun>(
-      `insert into extraction_runs (version_id, attempt, status)
+      `insert into provenance.extraction_runs (version_id, attempt, status)
        values ($1, $2, 'queued')
        on conflict (version_id, attempt) do nothing
        returning id, version_id, attempt, status`,
@@ -58,7 +58,7 @@ export async function ensureExtraction(versionId: string): Promise<void> {
 export async function activeRunForVersion(versionId: string): Promise<(ActiveRun & { started_at: string | null }) | null> {
   return one<ActiveRun & { started_at: string | null }>(
     `select id, version_id, attempt, status, started_at
-       from extraction_runs
+       from provenance.extraction_runs
       where version_id = $1 and status in ('queued', 'running')
       order by attempt desc
       limit 1`,

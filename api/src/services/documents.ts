@@ -128,14 +128,14 @@ function versionCountsQuery(where: string): string {
            count(*) filter (where carried_over)::int as carried_over,
            count(*) filter (where is_gap)::int as gaps,
            count(*) filter (where is_gap and review_status = 'pending')::int as gaps_pending
-      from values
+      from provenance.values
      ${where}
      group by version_id`;
 }
 
 async function loadVersions(documentId: string): Promise<Array<VersionRow & { counts: VersionCounts }>> {
   const versions = await query<VersionRow>(
-    `select * from document_versions where document_id = $1 order by version_number desc`,
+    `select * from provenance.document_versions where document_id = $1 order by version_number desc`,
     [documentId]
   );
   const counts = await query<VersionCounts & { version_id: string }>(versionCountsQuery("where version_id = any($1::uuid[])"), [
@@ -154,8 +154,8 @@ async function loadValues(versionId: string): Promise<ValueRow[]> {
             r.reviewer as review_reviewer,
             r.created_at::text as review_created_at,
             r.carried_over as review_carried_over
-       from values v
-       left join reviews r on r.value_id = v.id
+       from provenance.values v
+       left join provenance.reviews r on r.value_id = v.id
       where v.version_id = $1
       order by v.display_order asc`,
     [versionId]
@@ -176,9 +176,9 @@ async function loadPreviousValues(valueIds: string[]): Promise<Map<string, Previ
             r.reviewer as review_reviewer,
             r.created_at::text as review_created_at,
             r.carried_over as review_carried_over
-       from values v
-       join document_versions dv on dv.id = v.version_id
-       left join reviews r on r.value_id = v.id
+       from provenance.values v
+       join provenance.document_versions dv on dv.id = v.version_id
+       left join provenance.reviews r on r.value_id = v.id
       where v.id = any($1::uuid[])`,
     [valueIds]
   );
@@ -261,8 +261,8 @@ export async function listDocuments() {
             v.error as version_error,
             v.created_at as version_created_at,
             c.total, c.pending, c.approved, c.corrected, c.carried_over, c.gaps, c.gaps_pending
-       from documents d
-       left join document_versions v on v.id = d.current_version_id
+       from provenance.documents d
+       left join provenance.document_versions v on v.id = d.current_version_id
        left join lateral (
          select count(*)::int as total,
                 count(*) filter (where review_status = 'pending')::int as pending,
@@ -271,7 +271,7 @@ export async function listDocuments() {
                 count(*) filter (where carried_over)::int as carried_over,
                 count(*) filter (where is_gap)::int as gaps,
                 count(*) filter (where is_gap and review_status = 'pending')::int as gaps_pending
-           from values
+           from provenance.values
           where version_id = d.current_version_id
        ) c on true
       order by (coalesce(c.pending, 0) > 0) desc, d.updated_at desc`
@@ -300,7 +300,7 @@ export async function listDocuments() {
 }
 
 export async function getDocumentDetail(documentId: string, versionId?: string) {
-  const doc = await query<DocumentRow>(`select * from documents where id = $1`, [documentId]);
+  const doc = await query<DocumentRow>(`select * from provenance.documents where id = $1`, [documentId]);
   const document = doc.rows[0];
   if (!document) throw new HttpError(404, "Document not found.");
 
@@ -366,7 +366,7 @@ export async function getDocumentDetail(documentId: string, versionId?: string) 
 }
 
 export async function getProgress(documentId: string, versionId?: string) {
-  const doc = await query<DocumentRow>(`select * from documents where id = $1`, [documentId]);
+  const doc = await query<DocumentRow>(`select * from provenance.documents where id = $1`, [documentId]);
   const document = doc.rows[0];
   if (!document) throw new HttpError(404, "Document not found.");
 
@@ -374,7 +374,7 @@ export async function getProgress(documentId: string, versionId?: string) {
   if (!targetId) throw new HttpError(409, "Document has no current version.");
 
   const version = await query<VersionRow>(
-    `select * from document_versions where id = $1 and document_id = $2`,
+    `select * from provenance.document_versions where id = $1 and document_id = $2`,
     [targetId, documentId]
   );
   const row = version.rows[0];
@@ -413,7 +413,7 @@ type RunHistoryRow = {
  * or operator can reproduce exactly what the model saw and said.
  */
 export async function getRunHistory(documentId: string, versionId?: string) {
-  const doc = await query<DocumentRow>(`select * from documents where id = $1`, [documentId]);
+  const doc = await query<DocumentRow>(`select * from provenance.documents where id = $1`, [documentId]);
   if (!doc.rows[0]) throw new HttpError(404, "Document not found.");
 
   const params: unknown[] = [documentId];
@@ -427,8 +427,8 @@ export async function getRunHistory(documentId: string, versionId?: string) {
     `select r.id, r.version_id, v.version_number, r.attempt, r.status, r.error,
             r.llm_model, r.prompt, r.raw_response, r.job_id,
             r.started_at, r.finished_at, r.created_at
-       from extraction_runs r
-       join document_versions v on v.id = r.version_id
+       from provenance.extraction_runs r
+       join provenance.document_versions v on v.id = r.version_id
       where v.document_id = $1 ${filter}
       order by v.version_number desc, r.attempt desc`,
     params
@@ -499,16 +499,16 @@ export async function createDocument(req: Request) {
   try {
     await withTransaction(async (client) => {
       await client.query(
-        `insert into documents (id, type, title, status) values ($1, $2, $3, 'queued')`,
+        `insert into provenance.documents (id, type, title, status) values ($1, $2, $3, 'queued')`,
         [documentId, type, title]
       );
       await client.query(
-        `insert into document_versions
+        `insert into provenance.document_versions
            (id, document_id, version_number, filename, storage_path, sha256, file_size, status)
          values ($1, $2, 1, $3, $4, $5, $6, 'queued')`,
         [versionId, documentId, filename, storagePath, sha, buffer.length]
       );
-      await client.query(`update documents set current_version_id = $2 where id = $1`, [documentId, versionId]);
+      await client.query(`update provenance.documents set current_version_id = $2 where id = $1`, [documentId, versionId]);
     });
   } catch (error) {
     await removeStoredFile(storagePath);
@@ -529,7 +529,7 @@ export async function addVersion(req: Request) {
     throw error;
   }
 
-  const doc = await query<DocumentRow>(`select * from documents where id = $1`, [documentId]);
+  const doc = await query<DocumentRow>(`select * from provenance.documents where id = $1`, [documentId]);
   if (!doc.rows[0]) throw new HttpError(404, "Document not found.");
   requireTypeConfig(doc.rows[0].type);
 
@@ -540,24 +540,24 @@ export async function addVersion(req: Request) {
 
   try {
     await withTransaction(async (client) => {
-      const locked = await client.query<DocumentRow>(`select * from documents where id = $1 for update`, [documentId]);
+      const locked = await client.query<DocumentRow>(`select * from provenance.documents where id = $1 for update`, [documentId]);
       if (!locked.rows[0]) throw new HttpError(404, "Document not found.");
 
       const next = await client.query<{ next: number }>(
-        `select coalesce(max(version_number), 0) + 1 as next from document_versions where document_id = $1`,
+        `select coalesce(max(version_number), 0) + 1 as next from provenance.document_versions where document_id = $1`,
         [documentId]
       );
       versionNumber = next.rows[0]?.next ?? 1;
       storagePath = await storePdf(buffer, documentId, versionNumber, sha);
 
       await client.query(
-        `insert into document_versions
+        `insert into provenance.document_versions
            (id, document_id, version_number, filename, storage_path, sha256, file_size, status)
          values ($1, $2, $3, $4, $5, $6, $7, 'queued')`,
         [versionId, documentId, versionNumber, filename, storagePath, sha, buffer.length]
       );
       await client.query(
-        `update documents
+        `update provenance.documents
             set current_version_id = $2, status = 'queued', last_error = null, updated_at = now()
           where id = $1`,
         [documentId, versionId]
@@ -573,7 +573,7 @@ export async function addVersion(req: Request) {
 }
 
 export async function retryExtraction(documentId: string, versionId?: string) {
-  const doc = await query<DocumentRow>(`select * from documents where id = $1`, [documentId]);
+  const doc = await query<DocumentRow>(`select * from provenance.documents where id = $1`, [documentId]);
   const document = doc.rows[0];
   if (!document) throw new HttpError(404, "Document not found.");
 
@@ -581,7 +581,7 @@ export async function retryExtraction(documentId: string, versionId?: string) {
   if (!targetId) throw new HttpError(409, "Document has no current version.");
 
   const version = await query<VersionRow>(
-    `select * from document_versions where id = $1 and document_id = $2`,
+    `select * from provenance.document_versions where id = $1 and document_id = $2`,
     [targetId, documentId]
   );
   const row = version.rows[0];
@@ -594,14 +594,14 @@ export async function retryExtraction(documentId: string, versionId?: string) {
 
   await withTransaction(async (client) => {
     await client.query(
-      `update document_versions
+      `update provenance.document_versions
           set status = 'queued', error = null, heartbeat_at = null, updated_at = now()
         where id = $1`,
       [row.id]
     );
     if (document.current_version_id === row.id) {
       await client.query(
-        `update documents set status = 'queued', last_error = null, updated_at = now() where id = $1`,
+        `update provenance.documents set status = 'queued', last_error = null, updated_at = now() where id = $1`,
         [documentId]
       );
     }

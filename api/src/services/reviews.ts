@@ -30,8 +30,8 @@ export async function reviewValue(valueId: string, input: ReviewInput) {
       document_id: string;
     }>(
       `select v.id, v.extracted_value, v.document_id, dv.status as version_status, dv.version_number
-         from values v
-         join document_versions dv on dv.id = v.version_id
+         from provenance.values v
+         join provenance.document_versions dv on dv.id = v.version_id
         where v.id = $1
         for update of v`,
       [valueId]
@@ -51,7 +51,7 @@ export async function reviewValue(valueId: string, input: ReviewInput) {
     }
 
     await client.query(
-      `insert into reviews (value_id, action, original_value, corrected_value, note, reviewer, carried_over)
+      `insert into provenance.reviews (value_id, action, original_value, corrected_value, note, reviewer, carried_over)
        values ($1, $2, $3, $4, $5, $6, false)
        on conflict (value_id) do update set
          action = excluded.action,
@@ -67,7 +67,7 @@ export async function reviewValue(valueId: string, input: ReviewInput) {
     // A deliberate review is no longer merely carried over, even though the
     // provenance pointer (carried_from_value_id) is kept.
     const updated = await client.query<{ review_status: string }>(
-      `update values
+      `update provenance.values
           set review_status = $2, carried_over = false, updated_at = now()
         where id = $1
         returning review_status`,
@@ -89,12 +89,12 @@ export async function reviewValue(valueId: string, input: ReviewInput) {
 
 export async function resetReview(valueId: string) {
   return withTransaction(async (client) => {
-    const found = await client.query<{ id: string }>(`select id from values where id = $1 for update`, [valueId]);
+    const found = await client.query<{ id: string }>(`select id from provenance.values where id = $1 for update`, [valueId]);
     if (!found.rows[0]) throw new HttpError(404, "Value not found.");
 
-    await client.query(`delete from reviews where value_id = $1`, [valueId]);
+    await client.query(`delete from provenance.reviews where value_id = $1`, [valueId]);
     await client.query(
-      `update values set review_status = 'pending', carried_over = false, updated_at = now() where id = $1`,
+      `update provenance.values set review_status = 'pending', carried_over = false, updated_at = now() where id = $1`,
       [valueId]
     );
     return { valueId, reviewStatus: "pending" as const };

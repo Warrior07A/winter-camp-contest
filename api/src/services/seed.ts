@@ -40,7 +40,7 @@ export async function seedFixtures(): Promise<SeedResult> {
     }
 
     const existingDoc = await query<{ id: string; current_version_id: string | null }>(
-      `select id, current_version_id from documents where source_key = $1`,
+      `select id, current_version_id from provenance.documents where source_key = $1`,
       [entry.id]
     );
 
@@ -49,7 +49,7 @@ export async function seedFixtures(): Promise<SeedResult> {
 
     if (!documentId) {
       const inserted = await query<{ id: string }>(
-        `insert into documents (source_key, type, title, status)
+        `insert into provenance.documents (source_key, type, title, status)
          values ($1, $2, $3, 'queued')
          on conflict (source_key) do nothing
          returning id`,
@@ -58,7 +58,7 @@ export async function seedFixtures(): Promise<SeedResult> {
       documentId = inserted.rows[0]?.id;
       createdDoc = Boolean(documentId);
       if (!documentId) {
-        const again = await query<{ id: string }>(`select id from documents where source_key = $1`, [entry.id]);
+        const again = await query<{ id: string }>(`select id from provenance.documents where source_key = $1`, [entry.id]);
         documentId = again.rows[0]?.id;
       }
       if (!documentId) {
@@ -71,7 +71,7 @@ export async function seedFixtures(): Promise<SeedResult> {
     if (createdDoc) result.documents += 1;
 
     const existingVersion = await query<{ id: string }>(
-      `select id from document_versions where document_id = $1 and version_number = $2`,
+      `select id from provenance.document_versions where document_id = $1 and version_number = $2`,
       [documentId, seedVersion.version]
     );
     if (existingVersion.rows[0]) continue;
@@ -92,7 +92,7 @@ export async function seedFixtures(): Promise<SeedResult> {
     try {
       await withTransaction(async (client) => {
         await client.query(
-          `insert into document_versions
+          `insert into provenance.document_versions
              (document_id, version_number, filename, storage_path, sha256, file_size, status)
            values ($1, $2, $3, $4, $5, $6, 'queued')
            on conflict (document_id, version_number) do nothing`,
@@ -100,9 +100,9 @@ export async function seedFixtures(): Promise<SeedResult> {
         );
 
         await client.query(
-          `update documents
+          `update provenance.documents
               set current_version_id = coalesce(current_version_id, (
-                    select id from document_versions
+                    select id from provenance.document_versions
                      where document_id = $1 and version_number = $2
                   )),
                   updated_at = now()
@@ -117,7 +117,7 @@ export async function seedFixtures(): Promise<SeedResult> {
     }
 
     const version = await query<{ id: string }>(
-      `select id from document_versions where document_id = $1 and version_number = $2`,
+      `select id from provenance.document_versions where document_id = $1 and version_number = $2`,
       [documentId, seedVersion.version]
     );
     if (version.rows[0]) {

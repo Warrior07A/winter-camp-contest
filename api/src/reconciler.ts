@@ -25,7 +25,7 @@ type Run = {
 
 async function markVersionQueued(versionId: string): Promise<void> {
   await query(
-    `update document_versions
+    `update provenance.document_versions
         set status = 'queued', error = null, heartbeat_at = null, updated_at = now()
       where id = $1 and status <> 'extracted'`,
     [versionId]
@@ -37,7 +37,7 @@ async function recoverInterrupted(version: UnfinishedVersion, run: Run, reason: 
   // itself, or a concurrent reconciler) already finished it, rowCount is 0 and we
   // must not requeue a version that is no longer in flight.
   const claimed = await query(
-    `update extraction_runs
+    `update provenance.extraction_runs
         set status = 'failed', error = $2, finished_at = now(), updated_at = now()
       where id = $1 and status = 'running'
       returning id`,
@@ -51,7 +51,7 @@ async function recoverInterrupted(version: UnfinishedVersion, run: Run, reason: 
   if (run.attempt >= env.maxAutoRecoveries) {
     log.warn(`version ${version.id} exceeded automatic recovery limit; leaving it failed`);
     await query(
-      `update document_versions
+      `update provenance.document_versions
           set status = 'failed', error = $2, heartbeat_at = null, updated_at = now()
         where id = $1 and status <> 'extracted'`,
       [version.id, "Extraction was interrupted repeatedly. Use Retry to run it again."]
@@ -72,14 +72,14 @@ async function recoverInterrupted(version: UnfinishedVersion, run: Run, reason: 
 export async function reconcileOnce(): Promise<void> {
   const versions = await many<UnfinishedVersion>(
     `select id, document_id, version_number, status, heartbeat_at::text as heartbeat_at
-       from document_versions
+       from provenance.document_versions
       where status in ('queued', 'extracting')`
   );
 
   for (const version of versions) {
     const run = await one<Run>(
       `select id, version_id, attempt, status
-         from extraction_runs
+         from provenance.extraction_runs
         where version_id = $1 and status in ('queued', 'running')
         order by attempt desc
         limit 1`,
@@ -139,9 +139,9 @@ export async function reconcileOnce(): Promise<void> {
 
   // Keep the document's visible status identical to its current version.
   await query(
-    `update documents d
+    `update provenance.documents d
         set status = v.status, last_error = v.error, updated_at = now()
-       from document_versions v
+       from provenance.document_versions v
       where d.current_version_id = v.id
         and (d.status <> v.status or d.last_error is distinct from v.error)`
   );
@@ -154,12 +154,12 @@ export async function reconcileOnce(): Promise<void> {
  */
 export async function recoverOnBoot(): Promise<void> {
   const running = await many<Run>(
-    `select id, version_id, attempt, status from extraction_runs where status = 'running'`
+    `select id, version_id, attempt, status from provenance.extraction_runs where status = 'running'`
   );
 
   for (const run of running) {
     await query(
-      `update extraction_runs
+      `update provenance.extraction_runs
           set status = 'failed', error = 'Worker process stopped before extraction completed.',
               finished_at = now(), updated_at = now()
         where id = $1 and status = 'running'`,
@@ -168,14 +168,14 @@ export async function recoverOnBoot(): Promise<void> {
 
     const version = await one<VersionStatusRow>(
       `select id, document_id, version_number, status, heartbeat_at::text as heartbeat_at
-         from document_versions where id = $1`,
+         from provenance.document_versions where id = $1`,
       [run.version_id]
     );
     if (!version || version.status === "extracted") continue;
 
     if (run.attempt >= env.maxAutoRecoveries) {
       await query(
-        `update document_versions
+        `update provenance.document_versions
             set status = 'failed', error = $2, heartbeat_at = null, updated_at = now()
           where id = $1 and status <> 'extracted'`,
         [version.id, "Extraction was interrupted repeatedly. Use Retry to run it again."]
@@ -188,7 +188,7 @@ export async function recoverOnBoot(): Promise<void> {
 
   // Any version still marked extracting has no live worker now.
   await query(
-    `update document_versions
+    `update provenance.document_versions
         set status = 'queued', heartbeat_at = null, updated_at = now()
       where status = 'extracting'`
   );
